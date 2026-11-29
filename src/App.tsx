@@ -88,12 +88,7 @@ export default function App() {
   }
 
   if (page === "auth") {
-    return (
-      <AuthPage
-        onLogin={handleLogin}
-        onRegister={handleRegister}
-      />
-    );
+    return <AuthPage onLogin={handleLogin} onRegister={handleRegister} />;
   }
 
   if (page === "plans") {
@@ -101,10 +96,6 @@ export default function App() {
   }
 
   return (
-    <ChatWindow
-      messages={messages}
-      onSend={handleSend}
-      loading={loading}
-    />
+    <ChatWindow messages={messages} onSend={handleSend} loading={loading} />
   );
 }
