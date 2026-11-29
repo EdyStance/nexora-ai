@@ -1,140 +1,141 @@
 import { useState } from "react";
+import Icon from "./icons";
+import { PLANS, formatHours } from "./config";
 
 interface PlansPageProps {
   onContinue: (plan: string) => void;
+  onBack?: () => void;
+  currentPlan?: string | null;
 }
 
-const plans = [
-  {
-    name: "STARTER",
-    price: "0",
-    description: "Perfect for getting started.",
-    features: [
-      "Basic AI chat",
-      "Limited messages",
-      "Standard response speed",
-      "Basic AI features",
-    ],
-  },
-  {
-    name: "PRO",
-    price: "10",
-    description: "For people who want more.",
-    features: [
-      "Everything in Starter",
-      "More AI messages",
-      "Faster responses",
-      "Advanced AI features",
-    ],
-  },
-  {
-    name: "ULTIMATE",
-    price: "20",
-    description: "The ultimate AI experience.",
-    features: [
-      "Everything in Pro",
-      "Higher usage limits",
-      "Priority responses",
-      "All available AI features",
-    ],
-    popular: true,
-  },
-];
+export default function PlansPage({ onContinue, onBack, currentPlan }: PlansPageProps) {
+  const [selected, setSelected] = useState<string>(currentPlan ?? "STARTER");
 
-export default function PlansPage({ onContinue }: PlansPageProps) {
-  const [selected, setSelected] = useState("STARTER");
+  const buttonLabel = onBack
+    ? selected === currentPlan
+      ? "Păstrează planul"
+      : "Schimbă planul"
+    : "Continuă";
 
   return (
-    <div className="min-h-screen bg-[#080b12] text-white px-6 py-16">
-      <div className="max-w-6xl mx-auto">
+    <div className="relative min-h-screen overflow-hidden bg-[#080b12] px-6 py-16 text-white">
+      <div className="pointer-events-none absolute -top-40 left-1/2 h-[500px] w-[800px] -translate-x-1/2 rounded-full bg-blue-600/10 blur-3xl" />
 
-        <div className="text-center mb-14">
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">
-            Choose your <span className="text-blue-500">plan.</span>
+      <div className="relative mx-auto max-w-6xl">
+        {onBack && (
+          <button
+            onClick={onBack}
+            className="mb-8 flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm text-gray-300 transition hover:bg-white/5"
+          >
+            <Icon name="arrowLeft" size={16} />
+            Înapoi la chat
+          </button>
+        )}
+
+        <div className="mb-14 text-center">
+          <h1 className="mb-4 text-4xl font-bold md:text-5xl">
+            Alege-ți <span className="text-blue-500">planul.</span>
           </h1>
-
           <p className="text-gray-400">
-            Select the perfect plan for your AI journey.
+            Mai multe credite, reîncărcare mai rapidă. Poți schimba planul oricând.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-7">
-
-          {plans.map((plan) => (
-            <div
-              key={plan.name}
-              onClick={() => setSelected(plan.name)}
-              className={`relative cursor-pointer rounded-2xl p-8 border transition-all duration-300 ${
-                selected === plan.name
-                  ? "border-blue-500 bg-[#111c31] scale-[1.02]"
-                  : "border-white/10 bg-[#101620] hover:border-blue-400"
-              }`}
-            >
-              {plan.popular && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-blue-600 px-5 py-1 rounded-full text-sm font-bold">
-                  MOST POPULAR
-                </div>
-              )}
-
-              <h2 className="text-xl font-bold mb-3">
-                {plan.name}
-              </h2>
-
-              <div className="flex items-end gap-1 mb-4">
-                <span className="text-5xl font-bold">
-                  ${plan.price}
-                </span>
-                <span className="text-gray-400 mb-2">
-                  / month
-                </span>
-              </div>
-
-              <p className="text-gray-400 text-sm mb-8">
-                {plan.description}
-              </p>
-
-              <div className="space-y-4">
-                {plan.features.map((feature) => (
+        <div className="grid gap-7 md:grid-cols-3">
+          {PLANS.map((plan) => {
+            const active = selected === plan.name;
+            return (
+              <div
+                key={plan.name}
+                onClick={() => setSelected(plan.name)}
+                className="relative cursor-pointer rounded-2xl border bg-[#0f1520] p-8 transition-all duration-300 hover:-translate-y-1"
+                style={{
+                  borderColor: active ? plan.color : "rgba(255,255,255,0.1)",
+                  boxShadow: active ? `0 0 40px ${plan.color}33` : "none",
+                }}
+              >
+                {plan.popular && (
                   <div
-                    key={feature}
-                    className="flex gap-3 text-sm"
+                    className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full px-5 py-1 text-xs font-bold text-black"
+                    style={{ background: plan.color }}
                   >
-                    <span className="text-blue-400">✓</span>
-                    <span>{feature}</span>
+                    CEL MAI POPULAR
                   </div>
-                ))}
-              </div>
-
-              <div className="mt-8 text-center">
-                {selected === plan.name ? (
-                  <span className="text-blue-400 font-semibold">
-                    ✓ Selected
-                  </span>
-                ) : (
-                  <span className="text-gray-500">
-                    Select plan
-                  </span>
                 )}
+
+                {currentPlan === plan.name && (
+                  <div className="absolute right-4 top-4 rounded-full border border-white/20 px-3 py-1 text-xs text-gray-300">
+                    Plan curent
+                  </div>
+                )}
+
+                <div
+                  className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl"
+                  style={{ background: `${plan.color}22`, color: plan.color }}
+                >
+                  <Icon name={plan.icon} size={24} />
+                </div>
+
+                <h2 className="mb-1 text-xl font-bold">{plan.name}</h2>
+                <p className="mb-5 text-sm text-gray-400">{plan.tagline}</p>
+
+                <div className="mb-6 flex items-end gap-1">
+                  <span className="text-5xl font-bold">${plan.price}</span>
+                  <span className="mb-2 text-gray-400">/ lună</span>
+                </div>
+
+                <div className="mb-6 space-y-3 rounded-xl bg-white/5 p-4 text-sm">
+                  <div className="flex items-center gap-3">
+                    <span style={{ color: plan.color }}>
+                      <Icon name="coin" size={18} />
+                    </span>
+                    <span>
+                      <b>{plan.credits}</b> credite
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span style={{ color: plan.color }}>
+                      <Icon name="clock" size={18} />
+                    </span>
+                    <span>Reîncărcare la {formatHours(plan.cooldownHours)}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {plan.features.map((feature) => (
+                    <div key={feature} className="flex items-center gap-3 text-sm">
+                      <span style={{ color: plan.color }}>
+                        <Icon name="check" size={16} />
+                      </span>
+                      <span>{feature}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-8 text-center text-sm font-semibold">
+                  {active ? (
+                    <span style={{ color: plan.color }}>✓ Selectat</span>
+                  ) : (
+                    <span className="text-gray-500">Selectează planul</span>
+                  )}
+                </div>
               </div>
-
-            </div>
-          ))}
-
+            );
+          })}
         </div>
 
-        <div className="flex justify-center mt-14">
+        <div className="mt-14 flex justify-center">
           <button
             onClick={() => onContinue(selected)}
-            className="bg-blue-600 hover:bg-blue-500 transition px-16 py-4 rounded-xl font-bold text-lg"
+            className="rounded-xl bg-blue-600 px-16 py-4 text-lg font-bold transition hover:bg-blue-500"
           >
-            CONTINUE →
+            {buttonLabel} →
           </button>
         </div>
 
-        <p className="text-center text-gray-600 text-xs mt-6">
-          Plan prices are displayed for demonstration. No payment is processed.
+        <p className="mt-6 text-center text-xs text-gray-600">
+          Prețurile sunt demonstrative. Nu se procesează nicio plată.
         </p>
-
       </div>
     </div>
   );
