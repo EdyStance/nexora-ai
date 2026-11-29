@@ -1,5 +1,6 @@
 import { useState } from "react";
 import AuthPage from "./AuthPage";
+import PlansPage from "./PlansPage";
 import ChatWindow from "./ChatWindow";
 
 interface Message {
@@ -9,8 +10,24 @@ interface Message {
 }
 
 export default function App() {
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [page, setPage] = useState<"auth" | "plans" | "chat">("auth");
+  const [selectedPlan, setSelectedPlan] = useState("STARTER");
   const [messages, setMessages] = useState<Message[]>([]);
+
+  function handleLogin(email: string, password: string) {
+    if (!email || !password) return;
+    setPage("plans");
+  }
+
+  function handleRegister(email: string, password: string) {
+    if (!email || !password) return;
+    setPage("plans");
+  }
+
+  function handlePlanContinue(plan: string) {
+    setSelectedPlan(plan);
+    setPage("chat");
+  }
 
   function handleSend(text: string) {
     const newMessage: Message = {
@@ -22,14 +39,23 @@ export default function App() {
     setMessages((previous) => [...previous, newMessage]);
   }
 
-  if (!loggedIn) {
+  if (page === "auth") {
     return (
       <AuthPage
-        onLogin={() => setLoggedIn(true)}
-        onRegister={() => setLoggedIn(true)}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
       />
     );
   }
 
-  return <ChatWindow messages={messages} onSend={handleSend} />;
+  if (page === "plans") {
+    return <PlansPage onContinue={handlePlanContinue} />;
+  }
+
+  return (
+    <ChatWindow
+      messages={messages}
+      onSend={handleSend}
+    />
+  );
 }
