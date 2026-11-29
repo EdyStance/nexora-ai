@@ -1,7 +1,7 @@
 import { useState } from "react";
 import AuthPage from "./AuthPage";
 import PlansPage from "./PlansPage";
-import ChatWindow from "./components/ChatWindow";
+import ChatWindow from "./ChatWindow";
 
 interface Message {
   id: string;
@@ -15,15 +15,13 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
 
-  function handleLogin(email: string, password: string) {
+  async function handleLogin(email: string, password: string) {
     if (!email.trim() || !password.trim()) return;
-
     setPage("plans");
   }
 
-  function handleRegister(email: string, password: string) {
+  async function handleRegister(email: string, password: string) {
     if (!email.trim() || !password.trim()) return;
-
     setPage("plans");
   }
 
@@ -33,13 +31,13 @@ export default function App() {
   }
 
   async function handleSend(text: string) {
-    const newMessage: Message = {
+    const userMessage: Message = {
       id: Date.now().toString(),
       role: "user",
       content: text,
     };
 
-    setMessages((previous) => [...previous, newMessage]);
+    setMessages((previous) => [...previous, userMessage]);
     setLoading(true);
 
     try {
@@ -53,26 +51,27 @@ export default function App() {
           body: JSON.stringify({
             message: text,
             plan: selectedPlan,
-            messages: messages,
+            messages,
           }),
         }
       );
 
       if (!response.ok) {
-        throw new Error("AI server error");
+        throw new Error("Server error");
       }
 
       const data = await response.json();
 
-      const aiMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: "assistant",
-        content: data.reply || "Nu am primit un răspuns de la Nexora AI.",
-      };
-
-      setMessages((previous) => [...previous, aiMessage]);
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: (Date.now() + 1).toString(),
+          role: "assistant",
+          content: data.reply || "Nu am primit un răspuns.",
+        },
+      ]);
     } catch (error) {
-      console.error("Nexora AI error:", error);
+      console.error("Nexora AI:", error);
 
       setMessages((previous) => [
         ...previous,
@@ -80,7 +79,7 @@ export default function App() {
           id: (Date.now() + 2).toString(),
           role: "assistant",
           content:
-            "Nu mă pot conecta momentan la serverul Nexora AI. Te rugăm să încerci din nou mai târziu.",
+            "Nexora AI nu se poate conecta momentan la server. Încearcă din nou mai târziu.",
         },
       ]);
     } finally {
