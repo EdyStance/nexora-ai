@@ -7,14 +7,17 @@ import Icon from "./icons";
 import {
   ACCENTS,
   STYLE_HINTS,
-  costOfMessage,
-  costOfReply,
   defaultAccount,
   formatDuration,
-  formatHours,
+  formatMinutes,
+  formatRemaining,
+  msUntilMidnight,
   planOf,
+  todayKey,
 } from "./config";
 import type { Account } from "./config";
+import { AuthError, refreshSession, signIn, signOut, signUp } from "./auth";
+import type { AuthSession } from "./auth";
 
 interface Message {
   id: string;
@@ -22,31 +25,41 @@ interface Message {
   content: string;
 }
 
-interface Session {
-  email: string;
+interface Notice {
+  kind: "error" | "info";
+  text: string;
 }
 
 const API_URL = "https://nexora-ai.stancematei2016.workers.dev";
-const SESSION_KEY = "nexora_session";
+const SESSION_KEY = "nexora_auth_session";
 const THINKING_ID = "nexora-thinking";
-const messagesKey = (email: string) => `nexora_messages_${email}`;
-const accountKey = (email: string) => `nexora_account_${email}`;
+const messagesKey = (userId: string) => `nexora_messages_${userId}`;
+const accountKey = (userId: string) => `nexora_account_${userId}`;
 
-function loadSession(): Session | null {
+function loadSession(): AuthSession | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { email?: unknown };
-    return typeof parsed.email === "string" ? { email: parsed.email } : null;
+    const p = JSON.parse(raw) as Partial<AuthSession>;
+    if (
+      typeof p.userId === "string" &&
+      typeof p.email === "string" &&
+      typeof p.accessToken === "string" &&
+      typeof p.refreshToken === "string" &&
+      typeof p.expiresAt === "number"
+    ) {
+      return p as AuthSession;
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-function loadMessages(email: string | undefined): Message[] {
-  if (!email) return [];
+function loadMessages(userId: string | undefined): Message[] {
+  if (!userId) return [];
   try {
-    const raw = localStorage.getItem(messagesKey(email));
+    const raw = localStorage.getItem(messagesKey(userId));
     const list = raw ? (JSON.parse(raw) as Message[]) : [];
     return list.filter((m) => m.id !== THINKING_ID);
   } catch {
@@ -54,36 +67,34 @@ function loadMessages(email: string | undefined): Message[] {
   }
 }
 
-function loadAccount(email: string | undefined): Account {
+function loadAccount(userId: string | undefined): Account {
   const base = defaultAccount();
-  if (!email) return base;
+  if (!userId) return base;
   try {
-    const raw = localStorage.getItem(accountKey(email));
+    const raw = localStorage.getItem(accountKey(userId));
     return raw ? { ...base, ...(JSON.parse(raw) as Partial<Account>) } : base;
   } catch {
     return base;
   }
 }
 
-interface DepletedProps {
+interface TimeUpProps {
   planName: string;
-  planCredits: number;
-  cooldownHours: number;
+  limitMinutes: number;
   remainingMs: number;
   accent: string;
   onPlans: () => void;
   onClose: () => void;
 }
 
-function DepletedOverlay({
+function TimeUpOverlay({
   planName,
-  planCredits,
-  cooldownHours,
+  limitMinutes,
   remainingMs,
   accent,
   onPlans,
   onClose,
-}: DepletedProps) {
+}: TimeUpProps) {
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
       <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d121c] p-8 text-center text-white">
@@ -93,10 +104,10 @@ function DepletedOverlay({
         >
           <Icon name="clock" size={30} />
         </div>
-        <h2 className="mb-2 text-2xl font-bold">Creditele s-au terminat</h2>
+        <h2 className="mb-2 text-2xl font-bold">Timpul de azi s-a terminat</h2>
         <p className="mb-6 text-sm text-gray-400">
-          Planul {planName} se reîncarcă automat la {formatHours(cooldownHours)} după epuizare,
-          cu {planCredits} de credite.
+          Planul {planName} îți dă {formatMinutes(limitMinutes)} pe zi. Timpul se resetează în
+          fiecare zi la miezul nopții.
         </p>
 
         <div className="mb-1 text-xs uppercase tracking-widest text-gray-500">
@@ -127,19 +138,26 @@ function DepletedOverlay({
 }
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(loadSession);
-  const [account, setAccount] = useState<Account>(() => loadAccount(loadSession()?.email));
+  const [session, setSession] = useState<AuthSession | null>(loadSession);
+  const [account, setAccount] = useState<Account>(() => loadAccount(loadSession()?.userId));
   const [messages, setMessages] = useState<Message[]>(() =>
-    loadMessages(loadSession()?.email)
+    loadMessages(loadSession()?.userId)
   );
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<"chat" | "plans">("chat");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [depletedOpen, setDepletedOpen] = useState(false);
+  const [lockDismissed, setLockDismissed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const plan = planOf(account.plan);
   const accent = ACCENTS.find((a) => a.id === account.accent)?.color ?? ACCENTS[0].color;
+
+  const today = todayKey(new Date(now));
+  const usedToday = account.usageDay === today ? account.usedSeconds : 0;
+  const limitSeconds = plan.dailyMinutes * 60;
+  const remainingSeconds = Math.max(0, limitSeconds - usedToday);
+  const locked = account.plan !== null && remainingSeconds <= 0;
 
   useEffect(() => {
     try {
@@ -153,11 +171,34 @@ export default function App() {
     }
   }, [session]);
 
+  // reînnoiește automat sesiunea înainte să expire
+  useEffect(() => {
+    if (!session) return;
+    const delay = Math.max(5000, session.expiresAt * 1000 - Date.now() - 60000);
+    const id = window.setTimeout(async () => {
+      try {
+        const fresh = await refreshSession(session.refreshToken);
+        setSession(fresh);
+      } catch (error) {
+        if (
+          error instanceof AuthError &&
+          error.status >= 400 &&
+          error.status < 500 &&
+          error.status !== 429
+        ) {
+          handleLogout();
+          setNotice({ kind: "info", text: "Sesiunea a expirat. Intră din nou." });
+        }
+      }
+    }, delay);
+    return () => window.clearTimeout(id);
+  }, [session]);
+
   useEffect(() => {
     if (!session) return;
     try {
       localStorage.setItem(
-        messagesKey(session.email),
+        messagesKey(session.userId),
         JSON.stringify(messages.filter((m) => m.id !== THINKING_ID).slice(-100))
       );
     } catch {
@@ -168,89 +209,130 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     try {
-      localStorage.setItem(accountKey(session.email), JSON.stringify(account));
+      localStorage.setItem(accountKey(session.userId), JSON.stringify(account));
     } catch {
       // ignorăm erorile de stocare
     }
   }, [account, session]);
 
   useEffect(() => {
-    if (account.resetAt === null) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [account.resetAt]);
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 9000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
 
+  // numără timpul petrecut azi, cât timp pagina e deschisă și vizibilă
   useEffect(() => {
     if (!session || !account.plan) return;
-    if (account.credits <= 0 && account.resetAt === null) {
+    const id = window.setInterval(() => {
       const current = Date.now();
       setNow(current);
-      setAccount((prev) => ({
-        ...prev,
-        resetAt: current + planOf(prev.plan).cooldownHours * 3600000,
-      }));
-      setDepletedOpen(true);
-    } else if (account.resetAt !== null && now >= account.resetAt) {
-      setAccount((prev) => ({
-        ...prev,
-        credits: planOf(prev.plan).credits,
-        resetAt: null,
-      }));
-    }
-  }, [account.credits, account.resetAt, account.plan, now, session]);
+      if (document.visibilityState !== "visible") return;
+      setAccount((prev) => {
+        if (!prev.plan) return prev;
+        const key = todayKey(new Date(current));
+        const limit = planOf(prev.plan).dailyMinutes * 60;
+        if (prev.usageDay !== key) {
+          return { ...prev, usageDay: key, usedSeconds: 1 };
+        }
+        if (prev.usedSeconds >= limit) return prev;
+        return { ...prev, usedSeconds: prev.usedSeconds + 1 };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [session, account.plan]);
+
+  useEffect(() => {
+    if (!locked) setLockDismissed(false);
+  }, [locked]);
 
   function updateAccount(patch: Partial<Account>) {
     setAccount((prev) => ({ ...prev, ...patch }));
   }
 
-  function startSession(email: string) {
-    const clean = email.trim().toLowerCase();
-    setSession({ email: clean });
-    setAccount(loadAccount(clean));
-    setMessages(loadMessages(clean));
+  function showError(error: unknown) {
+    setNotice({
+      kind: "error",
+      text:
+        error instanceof AuthError
+          ? error.message
+          : "A apărut o eroare. Încearcă din nou.",
+    });
+  }
+
+  function startSession(next: AuthSession) {
+    setSession(next);
+    setAccount(loadAccount(next.userId));
+    setMessages(loadMessages(next.userId));
     setView("chat");
     setSettingsOpen(false);
-    setDepletedOpen(false);
+    setLockDismissed(false);
+    setNotice(null);
   }
 
   async function handleLogin(email: string, password: string) {
-    if (!email.trim() || !password.trim()) return;
-    startSession(email);
+    if (!email.trim() || !password) {
+      setNotice({ kind: "error", text: "Completează emailul și parola." });
+      return;
+    }
+    try {
+      const next = await signIn(email.trim().toLowerCase(), password);
+      startSession(next);
+    } catch (error) {
+      showError(error);
+    }
   }
 
   async function handleRegister(email: string, password: string) {
-    if (!email.trim() || !password.trim()) return;
-    startSession(email);
+    if (!email.trim() || !password) {
+      setNotice({ kind: "error", text: "Completează emailul și parola." });
+      return;
+    }
+    if (password.length < 8) {
+      setNotice({ kind: "error", text: "Parola trebuie să aibă minim 8 caractere." });
+      return;
+    }
+    try {
+      const next = await signUp(email.trim().toLowerCase(), password);
+      if (next) {
+        startSession(next);
+      } else {
+        setNotice({
+          kind: "info",
+          text: "Ți-am trimis un email de confirmare. Apasă linkul din el (verifică și Spam), apoi intră în cont.",
+        });
+      }
+    } catch (error) {
+      showError(error);
+    }
   }
 
   function handleSelectPlan(name: string) {
     const info = planOf(name);
-    if (account.plan === info.name) {
-      setView("chat");
-      return;
+    if (account.plan !== info.name) {
+      updateAccount({ plan: info.name });
     }
-    updateAccount({ plan: info.name, credits: info.credits, resetAt: null });
-    setDepletedOpen(false);
+    setLockDismissed(false);
     setView("chat");
   }
 
   function handleLogout() {
+    if (session) void signOut(session.accessToken);
     setSession(null);
     setMessages([]);
     setAccount(defaultAccount());
     setView("chat");
     setSettingsOpen(false);
-    setDepletedOpen(false);
+    setLockDismissed(false);
   }
 
   async function handleSend(text: string) {
     if (!session) return;
-    if (account.credits <= 0) {
-      setDepletedOpen(true);
+    if (locked) {
+      setLockDismissed(false);
       return;
     }
 
-    const inCost = costOfMessage(text);
     const userMessage: Message = {
       id: Date.now().toString(),
       role: "user",
@@ -265,7 +347,6 @@ export default function App() {
     const history = messages.filter((m) => m.id !== THINKING_ID);
 
     setMessages((previous) => [...previous, userMessage, thinking]);
-    setAccount((prev) => ({ ...prev, credits: Math.max(0, prev.credits - inCost) }));
     setLoading(true);
 
     try {
@@ -289,11 +370,6 @@ export default function App() {
 
       const data = await response.json();
       const reply: string = data.reply || "Nu am primit un răspuns.";
-      const outCost = costOfReply(reply);
-
-      if (outCost > 0) {
-        setAccount((prev) => ({ ...prev, credits: Math.max(0, prev.credits - outCost) }));
-      }
 
       setMessages((previous) => [
         ...previous.filter((m) => m.id !== THINKING_ID),
@@ -305,13 +381,6 @@ export default function App() {
       ]);
     } catch (error) {
       console.error("Nexora AI:", error);
-
-      // mesajul nu a ajuns la server: returnăm creditele
-      setAccount((prev) => ({
-        ...prev,
-        credits: Math.min(planOf(prev.plan).credits, prev.credits + inCost),
-        resetAt: null,
-      }));
 
       setMessages((previous) => [
         ...previous.filter((m) => m.id !== THINKING_ID),
@@ -327,31 +396,66 @@ export default function App() {
     }
   }
 
+  const noticeBanner = notice ? (
+    <div
+      className={`fixed left-1/2 top-4 z-[80] w-[92%] max-w-md -translate-x-1/2 rounded-xl border px-4 py-3 text-sm shadow-lg ${
+        notice.kind === "error"
+          ? "border-red-500/50 bg-red-950/90 text-red-200"
+          : "border-blue-500/50 bg-blue-950/90 text-blue-100"
+      }`}
+      role="alert"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span>{notice.text}</span>
+        <button
+          onClick={() => setNotice(null)}
+          className="shrink-0 opacity-70 hover:opacity-100"
+          aria-label="Închide"
+        >
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   if (!session) {
-    return <AuthPage onLogin={handleLogin} onRegister={handleRegister} />;
+    return (
+      <>
+        {noticeBanner}
+        <AuthPage onLogin={handleLogin} onRegister={handleRegister} />
+      </>
+    );
   }
 
   if (!account.plan) {
-    return <PlansPage onContinue={handleSelectPlan} />;
+    return (
+      <>
+        {noticeBanner}
+        <PlansPage onContinue={handleSelectPlan} />
+      </>
+    );
   }
 
   if (view === "plans") {
     return (
-      <PlansPage
-        onContinue={handleSelectPlan}
-        onBack={() => setView("chat")}
-        currentPlan={account.plan}
-      />
+      <>
+        {noticeBanner}
+        <PlansPage
+          onContinue={handleSelectPlan}
+          onBack={() => setView("chat")}
+          currentPlan={account.plan}
+        />
+      </>
     );
   }
 
-  const remainingMs = account.resetAt === null ? 0 : Math.max(0, account.resetAt - now);
-  const lowThreshold = Math.max(1, Math.ceil(plan.credits * 0.1));
-  const low = account.alerts && account.credits <= lowThreshold;
+  const low = account.alerts && remainingSeconds <= Math.min(300, limitSeconds * 0.1);
   const chipColor = low ? "#f87171" : accent;
 
   return (
     <>
+      {noticeBanner}
+
       <button
         onClick={() => setSettingsOpen(true)}
         className="fixed left-4 top-4 z-50 flex items-center gap-2 rounded-lg border bg-black/50 px-3 py-2 text-sm text-white hover:bg-white/10"
@@ -363,8 +467,8 @@ export default function App() {
           className="flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold"
           style={{ background: `${chipColor}22`, color: chipColor }}
         >
-          <Icon name="coin" size={13} />
-          {account.credits}
+          <Icon name="clock" size={13} />
+          {formatRemaining(remainingSeconds)}
         </span>
       </button>
 
@@ -382,6 +486,7 @@ export default function App() {
           email={session.email}
           plan={plan}
           account={account}
+          usedSeconds={usedToday}
           now={now}
           onChange={updateAccount}
           onClose={() => setSettingsOpen(false)}
@@ -393,18 +498,17 @@ export default function App() {
         />
       )}
 
-      {depletedOpen && account.credits <= 0 && (
-        <DepletedOverlay
+      {locked && !lockDismissed && (
+        <TimeUpOverlay
           planName={plan.name}
-          planCredits={plan.credits}
-          cooldownHours={plan.cooldownHours}
-          remainingMs={remainingMs}
+          limitMinutes={plan.dailyMinutes}
+          remainingMs={msUntilMidnight(now)}
           accent={accent}
           onPlans={() => {
-            setDepletedOpen(false);
+            setLockDismissed(true);
             setView("plans");
           }}
-          onClose={() => setDepletedOpen(false)}
+          onClose={() => setLockDismissed(true)}
         />
       )}
     </>
