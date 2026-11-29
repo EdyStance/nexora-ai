@@ -9,11 +9,13 @@ interface Message {
 interface ChatWindowProps {
   messages: Message[];
   onSend: (message: string) => void;
+  loading?: boolean;
 }
 
 export default function ChatWindow({
   messages,
   onSend,
+  loading = false,
 }: ChatWindowProps) {
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -22,14 +24,16 @@ export default function ChatWindow({
     bottomRef.current?.scrollIntoView({
       behavior: "smooth",
     });
-  }, [messages]);
+  }, [messages, loading]);
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    if (!input.trim()) return;
+    const text = input.trim();
 
-    onSend(input.trim());
+    if (!text || loading) return;
+
+    onSend(text);
     setInput("");
   }
 
@@ -39,7 +43,10 @@ export default function ChatWindow({
         <h1 className="text-xl font-bold">
           nexora<span className="text-blue-500">-ai</span>
         </h1>
-        <span className="text-green-400 text-sm">● Online</span>
+
+        <span className="text-green-400 text-sm">
+          ● Online
+        </span>
       </header>
 
       <main className="flex-1 overflow-y-auto p-6">
@@ -49,6 +56,7 @@ export default function ChatWindow({
               <h2 className="text-4xl font-bold mb-4">
                 Welcome to Nexora AI
               </h2>
+
               <p className="text-gray-400">
                 What would you like to create today?
               </p>
@@ -66,11 +74,24 @@ export default function ChatWindow({
                 }`}
               >
                 <p className="text-xs opacity-60 mb-2">
-                  {message.role === "user" ? "You" : "Nexora AI"}
+                  {message.role === "user"
+                    ? "You"
+                    : "Nexora AI"}
                 </p>
-                <p className="whitespace-pre-wrap">{message.content}</p>
+
+                <p className="whitespace-pre-wrap break-words">
+                  {message.content}
+                </p>
               </div>
             ))}
+
+            {loading && (
+              <div className="bg-[#151c29] p-4 rounded-xl max-w-[85%]">
+                <p className="text-sm text-gray-400">
+                  Nexora AI is thinking...
+                </p>
+              </div>
+            )}
           </div>
 
           <div ref={bottomRef} />
@@ -85,13 +106,16 @@ export default function ChatWindow({
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onChangeCapture={() => {}}
             placeholder="Message Nexora AI..."
-            className="flex-1 bg-[#151c29] border border-white/10 rounded-xl px-5 py-4 outline-none focus:border-blue-500"
+            disabled={loading}
+            className="flex-1 min-w-0 bg-[#151c29] border border-white/10 rounded-xl px-5 py-4 outline-none focus:border-blue-500 disabled:opacity-50"
           />
 
           <button
             type="submit"
-            className="bg-blue-600 hover:bg-blue-500 px-7 rounded-xl font-semibold"
+            disabled={loading || !input.trim()}
+            className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 px-7 rounded-xl font-semibold"
           >
             Send
           </button>
