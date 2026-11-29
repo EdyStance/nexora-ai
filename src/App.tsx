@@ -9,6 +9,8 @@ interface Message {
   content: string;
 }
 
+const API_URL = "https://nexora-ai.stancematei2016.workers.dev";
+
 export default function App() {
   const [page, setPage] = useState<"auth" | "plans" | "chat">("auth");
   const [selectedPlan, setSelectedPlan] = useState("STARTER");
@@ -41,20 +43,17 @@ export default function App() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL || ""}/api/chat`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            message: text,
-            plan: selectedPlan,
-            messages,
-          }),
-        }
-      );
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: text,
+          plan: selectedPlan,
+          messages,
+        }),
+      });
 
       if (!response.ok) {
         throw new Error("Server error");
