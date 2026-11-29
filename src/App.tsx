@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import AuthPage from "./AuthPage";
+import ChatWindow from "./ChatWindow";import React, { useState } from "react";
 import AuthPage from "../AuthPage";
 import ChatWindow from "../ChatWindow";
 
