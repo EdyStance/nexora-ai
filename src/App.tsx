@@ -1,8 +1,6 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import AuthPage from "./AuthPage";
-import ChatWindow from "./ChatWindow";import React, { useState } from "react";
-import AuthPage from "../AuthPage";
-import ChatWindow from "../ChatWindow";
+import ChatWindow from "./ChatWindow";
 
 interface Message {
   id: string;
@@ -15,14 +13,13 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
 
   function handleSend(text: string) {
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: Date.now().toString(),
-        role: "user",
-        content: text,
-      },
-    ]);
+    const newMessage: Message = {
+      id: Date.now().toString(),
+      role: "user",
+      content: text,
+    };
+
+    setMessages((previous) => [...previous, newMessage]);
   }
 
   if (!loggedIn) {
@@ -34,10 +31,5 @@ export default function App() {
     );
   }
 
-  return (
-    <ChatWindow
-      messages={messages}
-      onSend={handleSend}
-    />
-  );
+  return <ChatWindow messages={messages} onSend={handleSend} />;
 }
