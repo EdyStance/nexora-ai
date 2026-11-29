@@ -1,15 +1,22 @@
 import { useRef, useState } from "react";
 import Icon from "./icons";
 import type { IconName } from "./icons";
-import { ACCENTS, STYLE_LABELS, formatDuration, formatHours } from "./config";
+import {
+  ACCENTS,
+  STYLE_LABELS,
+  formatDuration,
+  formatMinutes,
+  msUntilMidnight,
+} from "./config";
 import type { Account, PlanInfo, ResponseStyle } from "./config";
 
-type Tab = "credits" | "profile" | "security" | "custom";
+type Tab = "time" | "profile" | "security" | "custom";
 
 interface SettingsPanelProps {
   email: string;
   plan: PlanInfo;
   account: Account;
+  usedSeconds: number;
   now: number;
   onChange: (patch: Partial<Account>) => void;
   onClose: () => void;
@@ -18,7 +25,7 @@ interface SettingsPanelProps {
 }
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "credits", label: "Credite", icon: "coin" },
+  { id: "time", label: "Timp", icon: "clock" },
   { id: "profile", label: "Profil", icon: "user" },
   { id: "security", label: "Securitate", icon: "shield" },
   { id: "custom", label: "Personalizare", icon: "palette" },
@@ -97,19 +104,21 @@ export default function SettingsPanel({
   email,
   plan,
   account,
+  usedSeconds,
   now,
   onChange,
   onClose,
   onOpenPlans,
   onClearChat,
 }: SettingsPanelProps) {
-  const [tab, setTab] = useState<Tab>("credits");
+  const [tab, setTab] = useState<Tab>("time");
   const [photoError, setPhotoError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const accent = ACCENTS.find((a) => a.id === account.accent)?.color ?? ACCENTS[0].color;
-  const pct = Math.min(100, Math.round((account.credits / plan.credits) * 100));
-  const remainingMs = account.resetAt === null ? 0 : Math.max(0, account.resetAt - now);
+  const limit = plan.dailyMinutes * 60;
+  const remaining = Math.max(0, limit - usedSeconds);
+  const pct = Math.min(100, Math.round((usedSeconds / limit) * 100));
 
   async function handlePhoto(file: File | undefined) {
     if (!file) return;
@@ -183,16 +192,14 @@ export default function SettingsPanel({
             <Icon name="close" size={18} />
           </button>
 
-          {tab === "credits" && (
+          {tab === "time" && (
             <div>
-              <h2 className="mb-6 text-xl font-bold">Credite</h2>
+              <h2 className="mb-6 text-xl font-bold">Timp</h2>
 
               <div className="rounded-2xl border border-white/10 bg-white/5 p-6">
-                <div className="flex items-end gap-2">
-                  <span className="text-5xl font-bold" style={{ color: accent }}>
-                    {account.credits}
-                  </span>
-                  <span className="mb-2 text-gray-400">/ {plan.credits} credite</span>
+                <div className="mb-1 text-sm text-gray-400">Timp rămas azi</div>
+                <div className="font-mono text-5xl font-bold" style={{ color: accent }}>
+                  {formatDuration(remaining * 1000)}
                 </div>
                 <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
                   <div
@@ -200,12 +207,10 @@ export default function SettingsPanel({
                     style={{ width: `${pct}%`, background: accent }}
                   />
                 </div>
-                {account.resetAt !== null && (
-                  <p className="mt-4 flex items-center gap-2 text-sm text-amber-300">
-                    <Icon name="clock" size={16} />
-                    Se reîncarcă în {formatDuration(remainingMs)}
-                  </p>
-                )}
+                <p className="mt-3 text-sm text-gray-400">
+                  Folosit azi: {formatMinutes(Math.floor(usedSeconds / 60))} din{" "}
+                  {formatMinutes(plan.dailyMinutes)}
+                </p>
               </div>
 
               <div className="mt-6 space-y-3 text-sm text-gray-300">
@@ -214,12 +219,12 @@ export default function SettingsPanel({
                   <b>{plan.name}</b>
                 </div>
                 <div className="flex justify-between rounded-lg bg-white/5 px-4 py-3">
-                  <span className="text-gray-400">Reîncărcare după epuizare</span>
-                  <b>{formatHours(plan.cooldownHours)}</b>
+                  <span className="text-gray-400">Se resetează în</span>
+                  <b>{formatDuration(msUntilMidnight(now))}</b>
                 </div>
                 <div className="rounded-lg bg-white/5 px-4 py-3 text-gray-400">
-                  Un mesaj costă 1 credit, plus 1 credit la fiecare 100 de caractere scrise.
-                  Răspunsurile lungi costă în plus 1 credit la fiecare 250 de caractere.
+                  Timpul se numără cât timp Nexora AI este deschis și vizibil pe ecran. În
+                  fiecare zi, la miezul nopții, se resetează.
                 </div>
               </div>
 
@@ -338,9 +343,9 @@ export default function SettingsPanel({
               </div>
 
               <div className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                Atenție: site-ul nu are încă server de conturi, deci această setare este doar
-                demonstrativă și nu protejează contul. Pentru verificare în 2 pași reală e nevoie
-                de un serviciu de autentificare (de exemplu Firebase sau Supabase).
+                Atenție: comutatorul pentru verificarea în 2 pași este deocamdată doar
+                demonstrativ și nu protejează contul. Cea reală se adaugă separat, cu o aplicație
+                de autentificare.
               </div>
             </div>
           )}
@@ -398,9 +403,9 @@ export default function SettingsPanel({
                     <Icon name="bell" size={22} />
                   </span>
                   <div>
-                    <div className="font-semibold">Alertă credite puține</div>
+                    <div className="font-semibold">Alertă timp puțin</div>
                     <div className="mt-1 text-sm text-gray-400">
-                      Butonul de setări devine roșu când mai ai puține credite.
+                      Butonul de setări devine roșu când mai ai puțin timp azi.
                     </div>
                   </div>
                 </div>
