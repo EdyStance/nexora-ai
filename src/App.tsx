@@ -17,6 +17,13 @@ interface Session {
 const API_URL = "https://nexora-ai.stancematei2016.workers.dev";
 const SESSION_KEY = "nexora_session";
 const messagesKey = (email: string) => `nexora_messages_${email}`;
+const creditsKey = (email: string) => `nexora_credits_${email}`;
+
+const PLAN_CREDITS: Record<string, number> = {
+  STARTER: 20,
+  PRO: 200,
+  ULTIMATE: 1000,
+};
 
 function loadSession(): Session | null {
   try {
@@ -37,10 +44,25 @@ function loadMessages(email: string | undefined): Message[] {
   }
 }
 
+function loadCredits(email: string | undefined): number | null {
+  if (!email) return null;
+  try {
+    const raw = localStorage.getItem(creditsKey(email));
+    if (raw === null) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
   const [messages, setMessages] = useState<Message[]>(() =>
     loadMessages(loadSession()?.email)
+  );
+  const [credits, setCredits] = useState<number | null>(() =>
+    loadCredits(loadSession()?.email)
   );
   const [loading, setLoading] = useState(false);
 
@@ -68,10 +90,20 @@ export default function App() {
     }
   }, [messages, session]);
 
+  useEffect(() => {
+    if (!session || credits === null) return;
+    try {
+      localStorage.setItem(creditsKey(session.email), String(credits));
+    } catch {
+      // ignorăm erorile de stocare
+    }
+  }, [credits, session]);
+
   function startSession(email: string) {
     const clean = email.trim().toLowerCase();
     setSession({ email: clean, plan: null });
     setMessages(loadMessages(clean));
+    setCredits(loadCredits(clean));
   }
 
   async function handleLogin(email: string, password: string) {
@@ -86,11 +118,13 @@ export default function App() {
 
   function handlePlanContinue(plan: string) {
     setSession((current) => (current ? { ...current, plan } : current));
+    setCredits((current) => current ?? PLAN_CREDITS[plan] ?? 20);
   }
 
   function handleLogout() {
     setSession(null);
     setMessages([]);
+    setCredits(null);
   }
 
   async function handleSend(text: string) {
@@ -100,7 +134,21 @@ export default function App() {
       content: text,
     };
 
+    if (credits !== null && credits <= 0) {
+      setMessages((previous) => [
+        ...previous,
+        userMessage,
+        {
+          id: (Date.now() + 3).toString(),
+          role: "assistant",
+          content: "Ai rămas fără credite.",
+        },
+      ]);
+      return;
+    }
+
     setMessages((previous) => [...previous, userMessage]);
+    setCredits((current) => (current === null ? current : current - 1));
     setLoading(true);
 
     try {
@@ -133,6 +181,9 @@ export default function App() {
     } catch (error) {
       console.error("Nexora AI:", error);
 
+      // dacă mesajul nu a ajuns la server, returnăm creditul
+      setCredits((current) => (current === null ? current : current + 1));
+
       setMessages((previous) => [
         ...previous,
         {
@@ -151,6 +202,8 @@ export default function App() {
     return <AuthPage onLogin={handleLogin} onRegister={handleRegister} />;
   }
 
+  const lowCredits = credits !== null && credits <= 5;
+
   return (
     <>
       <button
@@ -159,6 +212,18 @@ export default function App() {
       >
         Ieșire
       </button>
+
+      {session.plan && credits !== null && (
+        <div
+          className={`fixed top-4 left-4 z-50 rounded-lg border px-4 py-2 text-sm font-semibold ${
+            lowCredits
+              ? "border-red-500/60 bg-red-500/10 text-red-300"
+              : "border-blue-500/50 bg-blue-500/10 text-blue-300"
+          }`}
+        >
+          Credite: {credits} · {session.plan}
+        </div>
+      )}
 
       {!session.plan ? (
         <PlansPage onContinue={handlePlanContinue} />
