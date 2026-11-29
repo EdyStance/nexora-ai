@@ -3,10 +3,13 @@ import type { IconName } from "./icons";
 export type PlanName = "STARTER" | "PRO" | "ULTIMATE";
 export type ResponseStyle = "short" | "balanced" | "detailed";
 
+// cât trebuie să aștepți după ce ți-ai folosit tot timpul
+export const LOCK_HOURS = 45;
+
 export interface PlanInfo {
   name: PlanName;
   tagline: string;
-  dailyMinutes: number;
+  dailyMinutes: number; // minute de folosire înainte de pauză
   icon: IconName;
   color: string;
   features: string[];
@@ -68,7 +71,7 @@ export const STYLE_HINTS: Record<ResponseStyle, string> = {
 export interface Account {
   plan: PlanName | null;
   usedSeconds: number;
-  usageDay: string;
+  lockUntil: number | null; // momentul (ms) la care poți reveni
   name: string;
   avatar: string | null;
   accent: string;
@@ -81,7 +84,7 @@ export function defaultAccount(): Account {
   return {
     plan: null,
     usedSeconds: 0,
-    usageDay: "",
+    lockUntil: null,
     name: "",
     avatar: null,
     accent: "blue",
@@ -89,17 +92,6 @@ export function defaultAccount(): Account {
     twoFA: false,
     alerts: true,
   };
-}
-
-export function todayKey(d: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-export function msUntilMidnight(now: number): number {
-  const d = new Date(now);
-  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-  return next.getTime() - now;
 }
 
 export function formatMinutes(min: number): string {
@@ -123,7 +115,4 @@ export function formatRemaining(totalSeconds: number): string {
   const s = Math.max(0, totalSeconds);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}:${String(sec).padStart(2, "0")}`;
-}
+  const sec = s
