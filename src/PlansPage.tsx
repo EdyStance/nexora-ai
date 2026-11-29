@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Icon from "./icons";
-import { PLANS, formatHours } from "./config";
+import { PLANS, formatMinutes } from "./config";
 
 interface PlansPageProps {
   onContinue: (plan: string) => void;
@@ -37,7 +37,7 @@ export default function PlansPage({ onContinue, onBack, currentPlan }: PlansPage
             Alege-ți <span className="text-blue-500">planul.</span>
           </h1>
           <p className="text-gray-400">
-            Mai multe credite, reîncărcare mai rapidă. Poți schimba planul oricând.
+            Toate planurile sunt gratuite. Diferența e cât timp poți folosi Nexora AI pe zi.
           </p>
         </div>
 
@@ -79,26 +79,18 @@ export default function PlansPage({ onContinue, onBack, currentPlan }: PlansPage
                 <h2 className="mb-1 text-xl font-bold">{plan.name}</h2>
                 <p className="mb-5 text-sm text-gray-400">{plan.tagline}</p>
 
-                <div className="mb-6 flex items-end gap-1">
-                  <span className="text-5xl font-bold">${plan.price}</span>
-                  <span className="mb-2 text-gray-400">/ lună</span>
+                <div className="mb-6">
+                  <div className="text-4xl font-bold" style={{ color: plan.color }}>
+                    {formatMinutes(plan.dailyMinutes)}
+                  </div>
+                  <div className="mt-1 text-sm text-gray-400">pe zi · Gratuit</div>
                 </div>
 
-                <div className="mb-6 space-y-3 rounded-xl bg-white/5 p-4 text-sm">
-                  <div className="flex items-center gap-3">
-                    <span style={{ color: plan.color }}>
-                      <Icon name="coin" size={18} />
-                    </span>
-                    <span>
-                      <b>{plan.credits}</b> credite
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span style={{ color: plan.color }}>
-                      <Icon name="clock" size={18} />
-                    </span>
-                    <span>Reîncărcare la {formatHours(plan.cooldownHours)}</span>
-                  </div>
+                <div className="mb-6 flex items-center gap-3 rounded-xl bg-white/5 p-4 text-sm">
+                  <span style={{ color: plan.color }}>
+                    <Icon name="clock" size={18} />
+                  </span>
+                  <span>Se resetează în fiecare zi la miezul nopții</span>
                 </div>
 
                 <div className="space-y-3">
@@ -132,10 +124,6 @@ export default function PlansPage({ onContinue, onBack, currentPlan }: PlansPage
             {buttonLabel} →
           </button>
         </div>
-
-        <p className="mt-6 text-center text-xs text-gray-600">
-          Prețurile sunt demonstrative. Nu se procesează nicio plată.
-        </p>
       </div>
     </div>
   );
